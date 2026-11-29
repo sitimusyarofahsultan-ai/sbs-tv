@@ -1,0 +1,35 @@
+name: Build Windows
+on:
+  workflow_dispatch:
+jobs:
+  win:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - name: Susun aplikasi
+        run: |
+          mkdir -p www electron
+          cp index.html manifest.webmanifest sw.js *.png www/
+          cp icon-512.png electron/icon.png
+          cat > electron/main.js <<'EOF'
+          const { app, BrowserWindow } = require('electron'); const path = require('path');
+          app.commandLine.appendSwitch('ignore-gpu-blocklist'); app.commandLine.appendSwitch('enable-gpu-rasterization'); app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
+          function win() { const w = new BrowserWindow({ width: 1280, height: 720, fullscreen: true, autoHideMenuBar: true, backgroundColor: '#000', icon: path.join(__dirname, 'icon.png'), webPreferences: { contextIsolation: true } }); w.loadFile(path.join(__dirname, '..', 'www', 'index.html')); w.webContents.on('before-input-event', (e, i) => { if (i.type === 'keyDown' && i.key === 'F11') w.setFullScreen(!w.isFullScreen()); if (i.key === 'Escape') w.setFullScreen(false); }); }
+          app.whenReady().then(win); app.on('window-all-closed', () => app.quit());
+          EOF
+          cat > package.json <<'EOF'
+          {"name":"sbs-tv","version":"1.0.0","description":"SBS TV","author":"SBS","main":"electron/main.js","build":{"appId":"com.sbs.tv","productName":"SBS TV","files":["electron/**","www/**"],"win":{"target":"portable","icon":"electron/icon.png"}}}
+          EOF
+      - name: Install
+        run: npm install --save-dev electron@31 electron-builder@24
+      - name: Build EXE
+        run: npx electron-builder --win portable --publish never
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SBS-TV-windows
+          path: dist/*.exe
