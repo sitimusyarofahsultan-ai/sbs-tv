@@ -4160,16 +4160,18 @@ void main(){
       const c = this.elCfg(); if (this.muted) return; if (!(c.on && c.key) || this.elErr > 2) return this.speakBrowser(t);
       const vid = this.cfg.who === 'cewek' ? c.female : c.male, clean = t.replace(/[^\p{L}\p{N}\s.,!?'-]/gu, '').trim(); if (!clean) return;
       this.elN = (this.elN || 0) + 1; const my = this.elN; try { if (this.elAudio) { this.elAudio.pause(); this.elAudio = null; } speechSynthesis.cancel(); } catch (e) {}
-      fetch('https://api.elevenlabs.io/v1/text-to-speech/' + encodeURIComponent(vid) + '?output_format=mp3_44100_128', { method: 'POST', headers: { 'xi-api-key': c.key, 'content-type': 'application/json', accept: 'audio/mpeg' }, body: JSON.stringify({ text: clean, model_id: c.model || 'eleven_multilingual_v2' }) })
-        .then((r) => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.blob(); })
+      const vibi = (c.srv || 'vibi') === 'vibi' && SBS.Vibi, job = vibi
+        ? SBS.Vibi.fetchAudio(clean, vid, (c.model && c.model !== 'eleven_multilingual_v2') ? c.model : 'eleven_v3', c.key).then((u) => fetch(u)).then((r) => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.blob(); })
+        : fetch('https://api.elevenlabs.io/v1/text-to-speech/' + encodeURIComponent(vid) + '?output_format=mp3_44100_128', { method: 'POST', headers: { 'xi-api-key': c.key, 'content-type': 'application/json', accept: 'audio/mpeg' }, body: JSON.stringify({ text: clean, model_id: c.model || 'eleven_multilingual_v2' }) }).then((r) => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.blob(); });
+      job
         .then((b) => { if (my !== this.elN || this.muted) return; this.elErr = 0; const a = new Audio(URL.createObjectURL(b)); this.elAudio = a; a.onended = () => URL.revokeObjectURL(a.src); a.play().catch(() => {}); if (this.elStat) this.elStat.textContent = 'ElevenLabs: aktif, suara berjalan'; })
         .catch((e) => { this.elErr = (this.elErr || 0) + 1; if (this.elStat) this.elStat.textContent = 'ElevenLabs gagal (' + e.message + '), pakai suara browser'; this.speakBrowser(t); });
     }
     attachEL(menu) {
-      const c = this.elCfg(), w = $('div', 'aiset'); w.innerHTML = '<div>🎙️ Suara ElevenLabs (opsional)</div><small>Suara streamer jadi lebih natural. Tanpa kunci, dipakai suara browser. Kunci hanya disimpan di browser ini.</small><label><input type="checkbox" id="el-on"> Aktifkan ElevenLabs</label><input type="password" id="el-key" placeholder="Kunci API ElevenLabs (xi-api-key)"><input type="text" id="el-male" placeholder="Voice ID cowok (Bang Rudi)"><input type="text" id="el-female" placeholder="Voice ID cewek (Kak Sinta)"><input type="text" id="el-model" placeholder="Model (eleven_multilingual_v2)"><button id="el-test">Simpan &amp; tes suara</button><small id="el-stat">ElevenLabs: belum aktif</small>';
+      const c = this.elCfg(), w = $('div', 'aiset'); w.innerHTML = '<div>🎙️ Suara streamer (Vibi / ElevenLabs)</div><small>Suara streamer jadi lebih natural. Tanpa kunci, dipakai suara browser. Kunci hanya disimpan di browser ini.</small><select id="el-srv"><option value="vibi">Server: Vibi (kunci dari vibi.pro/docs)</option><option value="eleven">Server: ElevenLabs asli</option></select><label><input type="checkbox" id="el-on"> Aktifkan ElevenLabs</label><input type="password" id="el-key" placeholder="Kunci API (sk_...)"><input type="text" id="el-male" placeholder="Voice ID cowok (Bang Rudi)"><input type="text" id="el-female" placeholder="Voice ID cewek (Kak Sinta)"><input type="text" id="el-model" placeholder="Model (eleven_multilingual_v2)"><button id="el-test">Simpan &amp; tes suara</button><small id="el-stat">ElevenLabs: belum aktif</small>';
       menu.appendChild(w); const g = (i) => w.querySelector('#' + i); this.elStat = g('el-stat');
-      g('el-on').checked = c.on; g('el-key').value = c.key; g('el-male').value = c.male; g('el-female').value = c.female; g('el-model').value = c.model;
-      g('el-test').addEventListener('click', () => { this.el = { on: g('el-on').checked, key: g('el-key').value.trim(), male: g('el-male').value.trim(), female: g('el-female').value.trim(), model: g('el-model').value.trim() }; try { localStorage.setItem('sbs-el', JSON.stringify(this.el)); } catch (e) {} this.elErr = 0; if (!this.el.on || !this.el.key) { this.elStat.textContent = 'ElevenLabs: isi kunci dan centang dulu'; return; } this.elStat.textContent = 'ElevenLabs: menguji...'; this.speak('Halo semua! Tes suara dari ' + this.name + '.'); });
+      g('el-on').checked = c.on; g('el-srv').value = c.srv || 'vibi'; g('el-key').value = c.key; g('el-male').value = c.male; g('el-female').value = c.female; g('el-model').value = c.model;
+      g('el-test').addEventListener('click', () => { this.el = { srv: g('el-srv').value, on: g('el-on').checked, key: g('el-key').value.trim(), male: g('el-male').value.trim(), female: g('el-female').value.trim(), model: g('el-model').value.trim() }; try { localStorage.setItem('sbs-el', JSON.stringify(this.el)); } catch (e) {} this.elErr = 0; if (!this.el.on || !this.el.key) { this.elStat.textContent = 'ElevenLabs: isi kunci dan centang dulu'; return; } this.elStat.textContent = 'ElevenLabs: menguji...'; this.speak('Halo semua! Tes suara dari ' + this.name + '.'); });
     }
     attachMenu(menu) {
       const w = $('div', 'aiset'); w.innerHTML = '<div>🤖 Streamer AI dengan Claude (opsional)</div><small>Tanpa ini, streamer tetap berkomentar memakai kalimat bawaan. Kunci hanya disimpan di browser ini.</small><label>Streamer: <select id="ai-who"><option value="cowok">Bang Rudi (cowok)</option><option value="cewek">Kak Sinta (cewek)</option></select></label><label><input type="checkbox" id="ai-on"> Aktifkan Claude</label><input type="text" id="ai-base" placeholder="Alamat server"><input type="password" id="ai-key" placeholder="Kunci API (sk-ant-...)"><input type="text" id="ai-model" placeholder="Model"><button id="ai-test">Simpan &amp; tes koneksi</button><small id="ai-stat">Status: belum dites</small>';
@@ -4190,17 +4192,18 @@ void main(){
   const H = () => ({ 'xi-api-key': V.c.key, 'Content-Type': 'application/json' });
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   V.ready = () => V.c.on && V.c.key && V.c.key.length > 10;
-  V.fetchAudio = async (text) => {
-    if (V.cache.has(text)) return V.cache.get(text);
-    const r = await fetch(BASE + '/v1/text-to-speech/' + encodeURIComponent(V.c.voice), { method: 'POST', headers: H(), body: JSON.stringify({ text, model_id: V.c.model, provider: 'elevenlabs', language_code: V.c.lang, voice_settings: { stability: 0.5, speed: 1.0 } }) });
+  V.fetchAudio = async (text, voice, model, key) => {
+    voice = voice || V.c.voice; model = model || V.c.model; const ck = voice + '|' + text; if (V.cache.has(ck)) return V.cache.get(ck);
+    const hd = key ? { 'xi-api-key': key, 'Content-Type': 'application/json' } : H();
+    const r = await fetch(BASE + '/v1/text-to-speech/' + encodeURIComponent(voice), { method: 'POST', headers: hd, body: JSON.stringify({ text, model_id: model, provider: 'elevenlabs', language_code: V.c.lang, voice_settings: { stability: 0.5, speed: 1.0 } }) });
     if (r.status === 401 || r.status === 403) throw new Error('Kunci ditolak (cek kunci sk_...)');
     if (r.status === 402) throw new Error('Kredit habis');
     if (!r.ok) throw new Error('Server membalas ' + r.status);
     const { id } = await r.json();
     for (let i = 0; i < 30; i++) {
       await sleep(1500);
-      const h = await (await fetch(BASE + '/v1/history/' + id, { headers: H() })).json();
-      if (h.status === 'completed' && h.result && h.result.audio_url) { V.cache.set(text, h.result.audio_url); return h.result.audio_url; }
+      const h = await (await fetch(BASE + '/v1/history/' + id, { headers: hd })).json();
+      if (h.status === 'completed' && h.result && h.result.audio_url) { V.cache.set(ck, h.result.audio_url); return h.result.audio_url; }
       if (h.status === 'failed') throw new Error('Gagal membuat suara');
     }
     throw new Error('Waktu habis');
@@ -4281,7 +4284,7 @@ void main(){
   menu.querySelector('.mx').addEventListener('click', () => { menu.style.display = 'none'; showBtn(); });
   menu.querySelectorAll('.mc').forEach((el) => el.addEventListener('click', () => { pickId = el.dataset.id; try { localStorage.setItem('sbs-game', pickId); } catch (e) {} menu.style.display = 'none'; round++; endT = 0; newGame(); showBtn(); }));
   document.addEventListener('pointerdown', () => setTimeout(showBtn, 0));
-  S.tv = { pick: (id) => { pickId = id; round++; newGame(); }, game: () => game };
+  S.tv = { st: st, pick: (id) => { pickId = id; round++; newGame(); }, game: () => game };
   document.addEventListener('pointerdown', () => {
     if (!started) { started = true; audio.init(); $('start').style.display = 'none'; const d = document.documentElement; if (d.requestFullscreen) d.requestFullscreen().catch(() => {}); try { navigator.wakeLock && navigator.wakeLock.request('screen').catch(() => {}); } catch (e) {} }
     else if (menu.style.display === 'none') { muted = !muted; audio.setMuted(muted); st.mute(muted); hud.setBanner(muted ? '🔇 Suara mati' : '🔊 Suara menyala', '', 1.2); }
