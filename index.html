@@ -4180,6 +4180,40 @@ void main(){
     }
   };
 })();
+</script><script>/* Narasi suara via Vibi API (opsional). Kunci diisi pengguna, disimpan hanya di perangkat (localStorage). */
+(function () {
+  const S = SBS, K = 'sbs-vibi';
+  const cfg = () => { try { return Object.assign({ on: false, key: '', voice: 'rv30Fd6w5bnbL0kHzWlr', model: 'eleven_v3', lang: 'id', max: 3000 }, JSON.parse(localStorage.getItem(K) || '{}')); } catch (e) { return { on: false, key: '', voice: 'rv30Fd6w5bnbL0kHzWlr', model: 'eleven_v3', lang: 'id', max: 3000 }; } };
+  const V = S.Vibi = { c: cfg(), status: 'Mati', used: 0, busy: false, cache: new Map(), muted: false, el: null };
+  V.save = () => { try { localStorage.setItem(K, JSON.stringify(V.c)); } catch (e) {} };
+  const BASE = 'https://api.vibi.pro';
+  const H = () => ({ 'xi-api-key': V.c.key, 'Content-Type': 'application/json' });
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  V.ready = () => V.c.on && V.c.key && V.c.key.length > 10;
+  V.fetchAudio = async (text) => {
+    if (V.cache.has(text)) return V.cache.get(text);
+    const r = await fetch(BASE + '/v1/text-to-speech/' + encodeURIComponent(V.c.voice), { method: 'POST', headers: H(), body: JSON.stringify({ text, model_id: V.c.model, provider: 'elevenlabs', language_code: V.c.lang, voice_settings: { stability: 0.5, speed: 1.0 } }) });
+    if (r.status === 401 || r.status === 403) throw new Error('Kunci ditolak (cek kunci sk_...)');
+    if (r.status === 402) throw new Error('Kredit habis');
+    if (!r.ok) throw new Error('Server membalas ' + r.status);
+    const { id } = await r.json();
+    for (let i = 0; i < 30; i++) {
+      await sleep(1500);
+      const h = await (await fetch(BASE + '/v1/history/' + id, { headers: H() })).json();
+      if (h.status === 'completed' && h.result && h.result.audio_url) { V.cache.set(text, h.result.audio_url); return h.result.audio_url; }
+      if (h.status === 'failed') throw new Error('Gagal membuat suara');
+    }
+    throw new Error('Waktu habis');
+  };
+  V.say = async (text, force) => {
+    if (!V.ready() && !force) return; if (V.busy) return; text = String(text || '').trim(); if (!text) return;
+    if (V.used + text.length > V.c.max) { V.status = 'Batas huruf sesi tercapai (' + V.c.max + ')'; return; }
+    V.busy = true; V.status = 'Membuat suara...';
+    try { const url = await V.fetchAudio(text); V.used += text.length; V.status = 'Aktif · huruf terpakai ' + V.used + '/' + V.c.max; if (!V.muted) { if (V.el) V.el.pause(); V.el = new Audio(url); await V.el.play().catch(() => {}); } }
+    catch (e) { V.status = 'Error: ' + e.message + (/fetch|Failed/i.test(e.message) ? ' (mungkin diblokir CORS browser)' : ''); }
+    V.busy = false;
+  };
+})();
 </script><script>/* Mode TV: tonton saja. Tanpa menu/kontrol. Ketuk layar: mulai suara / bisukan. */
 (function () {
   const S = SBS, $ = (id) => document.getElementById(id);
@@ -4214,7 +4248,7 @@ void main(){
   let film = null;
   function startFilm(id, meta, ty) {
     const k = KIND(id, ty); film = { nar: meta.nar, kind: k, subs: [], intro: { title: meta.name.toUpperCase(), tag: meta.d }, chapter: null, nextN: 12, ni: 0, ch: 0, last: 0 };
-    film.subs.push({ t: 5.2, dur: 3.6, text: meta.intro || INTRO[k] }); hud.film = film;
+    film.subs.push({ t: 5.2, dur: 3.6, text: meta.intro || INTRO[k] }); hud.film = film; { const _p = film.subs.push.bind(film.subs); film.subs.push = function (x) { if (x && x.text && S.Vibi && S.Vibi.ready()) S.Vibi.say(x.text); return _p(x); }; }
   }
   function filmTick(raw) {
     if (!film) return; const t = game.t, L = game.agents.slice().sort((a, b) => (b.score || b.prog || b.earned || b.kills || 0) - (a.score || a.prog || a.earned || a.kills || 0))[0], T = dir.target || L, sc = (L && (L.score || L.earned || L.kills || Math.round((L.prog || 0)))) || 0;
@@ -4239,7 +4273,7 @@ void main(){
   menu.id = 'menu'; btn.id = 'menubtn'; btn.textContent = '☰ Pilih Game'; btn.style.display = 'none';
   const cards = [{ id: 'random', ico: '🎲', name: 'Acak', d: 'Ganti game tiap ronde' }].concat(GAMES, S.MINI_ORDER.map((i) => S.MINI[i]));
   menu.innerHTML = '<div class="mh">Pilih game untuk ditonton</div><div class="mg">' + cards.map((c) => '<button class="mc" data-id="' + c.id + '"><span class="mi">' + c.ico + '</span><b>' + c.name + '</b><small>' + c.d + '</small></button>').join('') + '</div><button class="mx">Tutup</button>';
-  menu.style.display = 'none'; st.attachMenu(menu); st.attachEL(menu); (() => { const b = document.createElement('div'); b.className = 'aiset'; b.innerHTML = '<div>🖼️ Kualitas gambar</div><select id="res-sel"><option value="auto">Otomatis jernih (aman untuk TV)</option><option value="ultra">Ultra 5K supersampling (PC/TV kuat)</option><option value="720">HD 720p (ringan)</option><option value="1080">Full HD 1080p</option><option value="1440">2K 1440p</option><option value="2160">4K 2160p (berat)</option><option value="4320">8K 4320p (sangat berat, PC kuat)</option></select><small>Kalau gambar pecah/buram di TV: pilih 1080p. Kalau TV kuat dan mau lebih halus: pilih Ultra 5K.</small>'; menu.appendChild(b); const fb = document.createElement('div'); fb.className = 'aiset'; fb.innerHTML = '<div>✨ Efek layar</div><select id="fx-sel"><option value="clear">Jernih (tajam, disarankan untuk TV)</option><option value="full">Sinematik penuh (blur gerak, bloom, grain)</option></select><small>Sinematik penuh bisa membuat gambar tampak buram di TV tertentu.</small>'; menu.appendChild(fb); const fsel = fb.querySelector('select'); fsel.value = fx.isClear() ? 'clear' : 'full'; fsel.addEventListener('change', () => fx.setClear(fsel.value === 'clear')); const sel = b.querySelector('select'); sel.value = resMode; sel.addEventListener('change', () => { resMode = sel.value; try { localStorage.setItem('sbs-res', resMode); } catch (e) {} dyn = 1; size(); }); })(); st.onFocus = (nm) => { const a = game.agents.find((x) => x.name === nm); if (a && dir.lock === 'auto') { dir.target = a; dir.mode = 'cinema'; dir.sub = 'orbit'; dir.shotT = 0; dir.shotLen = 7; dir.snap = true; dir.init = true; dir.fade = 0.9; } }; document.body.appendChild(menu); document.body.appendChild(btn);
+  menu.style.display = 'none'; st.attachMenu(menu); st.attachEL(menu); (() => { const b = document.createElement('div'); b.className = 'aiset'; b.innerHTML = '<div>🖼️ Kualitas gambar</div><select id="res-sel"><option value="auto">Otomatis jernih (aman untuk TV)</option><option value="ultra">Ultra 5K supersampling (PC/TV kuat)</option><option value="720">HD 720p (ringan)</option><option value="1080">Full HD 1080p</option><option value="1440">2K 1440p</option><option value="2160">4K 2160p (berat)</option><option value="4320">8K 4320p (sangat berat, PC kuat)</option></select><small>Kalau gambar pecah/buram di TV: pilih 1080p. Kalau TV kuat dan mau lebih halus: pilih Ultra 5K.</small>'; menu.appendChild(b); const fb = document.createElement('div'); fb.className = 'aiset'; fb.innerHTML = '<div>✨ Efek layar</div><select id="fx-sel"><option value="clear">Jernih (tajam, disarankan untuk TV)</option><option value="full">Sinematik penuh (blur gerak, bloom, grain)</option></select><small>Sinematik penuh bisa membuat gambar tampak buram di TV tertentu.</small>'; menu.appendChild(fb); const fsel = fb.querySelector('select'); fsel.value = fx.isClear() ? 'clear' : 'full'; fsel.addEventListener('change', () => fx.setClear(fsel.value === 'clear')); const sel = b.querySelector('select'); sel.value = resMode; sel.addEventListener('change', () => { resMode = sel.value; try { localStorage.setItem('sbs-res', resMode); } catch (e) {} dyn = 1; size(); }); })(); st.onFocus = (nm) => { const a = game.agents.find((x) => x.name === nm); if (a && dir.lock === 'auto') { dir.target = a; dir.mode = 'cinema'; dir.sub = 'orbit'; dir.shotT = 0; dir.shotLen = 7; dir.snap = true; dir.init = true; dir.fade = 0.9; } }; const vb = document.createElement('div'); vb.className = 'aiset'; vb.innerHTML = '<div>🎙️ Narasi suara (Vibi)</div><label style="display:flex;gap:8px;align-items:center;margin:6px 0"><input type="checkbox" id="vb-on"> Bacakan teks narasi film</label><input id="vb-key" type="password" placeholder="Kunci Vibi (sk_...)" style="width:100%;padding:8px;border-radius:8px;border:1px solid #2d4072;background:#0f1830;color:#fff;margin:4px 0"><input id="vb-voice" placeholder="Voice ID" style="width:100%;padding:8px;border-radius:8px;border:1px solid #2d4072;background:#0f1830;color:#fff;margin:4px 0"><button class="mx" id="vb-test" style="margin:6px 0;padding:8px 18px">Tes suara</button><small id="vb-st">Mati</small><small>Kunci hanya disimpan di perangkat ini. Setiap huruf memakai kredit Vibi (batas 3000 huruf per sesi).</small>'; menu.appendChild(vb); { const V = S.Vibi, on = vb.querySelector('#vb-on'), ky = vb.querySelector('#vb-key'), vo = vb.querySelector('#vb-voice'), st = vb.querySelector('#vb-st'); on.checked = V.c.on; ky.value = V.c.key; vo.value = V.c.voice; const sv = () => { V.c.on = on.checked; V.c.key = ky.value.trim(); V.c.voice = vo.value.trim() || V.c.voice; V.save(); V.status = V.ready() ? 'Aktif' : 'Mati'; st.textContent = V.status; }; [on, ky, vo].forEach((e) => e.addEventListener('change', sv)); vb.querySelector('#vb-test').addEventListener('click', async () => { sv(); if (!V.c.key) { st.textContent = 'Isi kunci dulu'; return; } st.textContent = 'Membuat suara...'; await V.say('Halo, ini tes suara untuk S B S TV.', true); st.textContent = V.status; }); } document.body.appendChild(menu); document.body.appendChild(btn);
   const mark = () => menu.querySelectorAll('.mc').forEach((e) => e.classList.toggle('on', e.dataset.id === pickId));
   const showBtn = () => { if (!started) return; btn.style.display = 'block'; clearTimeout(hideT); hideT = setTimeout(() => { if (menu.style.display === 'none') btn.style.display = 'none'; }, 4000); };
   for (const el of [menu, btn]) for (const ev of ['pointerdown', 'pointerup', 'click']) el.addEventListener(ev, (e) => e.stopPropagation());
